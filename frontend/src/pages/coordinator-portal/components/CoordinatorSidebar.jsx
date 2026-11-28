@@ -15,8 +15,11 @@ import {
   BarChart2,
   GitBranch,
   Bell,
-  Settings
+  Settings,
+  LogOut
 } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import { HumanAidLogo } from '../../../components/common/HumanAidLogo';
 import { COORDINATOR_USER } from '../data/coordinatorPortalData';
 import './CoordinatorSidebar.css';
 
@@ -26,34 +29,44 @@ export const CoordinatorSidebar = ({
   dutyActive,
   setDutyActive,
   onShowAlertModal,
-  showToast
+  showToast,
+  coordinator
 }) => {
   const navigate = useNavigate();
+  const { user: authUser, logout } = useAuth();
+
+  const handleSignOut = async () => {
+    try {
+      await logout();
+    } catch (err) {
+      console.warn('Sign out error:', err);
+    }
+    navigate('/', { replace: true });
+  };
+
+  const activeUser = coordinator || authUser;
+  const fullName = activeUser?.fullName || activeUser?.name || COORDINATOR_USER.fullName;
+  const initials = activeUser?.initials || (fullName ? fullName.split(' ').filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase() : COORDINATOR_USER.initials);
+  const role = activeUser?.role === 'Coordinator' ? 'Emergency Coordinator' : (activeUser?.role || COORDINATOR_USER.role);
 
   return (
     <aside className="ec-sidebar">
       <div>
         {/* Brand Header */}
-        <div className="ec-sidebar-brand">
-          <div className="ec-brand-shield-icon">
-            <Shield size={20} />
-          </div>
-          <div>
-            <h2 className="ec-brand-title">HumanAid</h2>
-            <p className="ec-brand-subtitle">Response coordination</p>
-          </div>
+        <div className="ec-sidebar-brand" style={{ marginBottom: '16px' }}>
+          <HumanAidLogo variant="full" size="md" withContainer={true} />
         </div>
 
         {/* User Status Card */}
         <div className="ec-user-status-card">
           <div className="ec-user-meta-left">
             <div className="ec-avatar-circle">
-              {COORDINATOR_USER.initials}
+              {initials}
             </div>
             <div>
               <span className="ec-user-tag-tiny">SIGNED IN AS</span>
-              <div className="ec-user-name-bold">{COORDINATOR_USER.role}</div>
-              <div style={{ fontSize: '11px', color: '#94a3b8' }}>{COORDINATOR_USER.fullName}</div>
+              <div className="ec-user-name-bold">{role}</div>
+              <div style={{ fontSize: '11px', color: '#8a9480' }}>{fullName}</div>
             </div>
           </div>
           <div
@@ -210,15 +223,26 @@ export const CoordinatorSidebar = ({
       <div className="ec-sidebar-bottom-block">
         <div className="ec-access-notice-box">
           <div className="ec-access-title">
-            <ShieldCheck size={14} color="#38bdf8" />
+            <ShieldCheck size={14} color="#7caa7e" />
             <span>Coordinator access</span>
           </div>
           <div>Operational actions only. System administration is restricted.</div>
         </div>
 
+        <button
+          type="button"
+          className="ec-signout-btn"
+          onClick={handleSignOut}
+          title="Sign out of Emergency Coordinator session"
+        >
+          <LogOut size={14} />
+          <span>Sign out</span>
+        </button>
+
         <div
           className="ec-exit-portal-link"
-          onClick={() => navigate('/')}
+          onClick={handleSignOut}
+          title="Sign out and return to landing page"
         >
           <span>&gt; Exit coordinator portal</span>
         </div>

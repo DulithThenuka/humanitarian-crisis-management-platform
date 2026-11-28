@@ -19,17 +19,19 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { authService } from '../../services/authService';
-import reliefcoreIcon from '../../assets/reliefcore-icon.png';
+import { HumanAidLogo, humanaidLogoIcon } from '../../components/common/HumanAidLogo';
 
 export const RegisterPage = () => {
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
     password: '',
+    confirmPassword: '',
     phoneNumber: '',
-    role: 0 // 0 = Citizen, 3 = Volunteer, 1 = Coordinator, 2 = Logistics
+    role: 0 // 0 = Citizen, 3 = Volunteer
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [selectedLang, setSelectedLang] = useState('English');
@@ -42,18 +44,12 @@ export const RegisterPage = () => {
   const roleOptions = [
     { id: 0, title: 'Citizen / Displaced', icon: Users },
     { id: 3, title: 'Field Volunteer', icon: HeartHandshake },
-    { id: 1, title: 'Coordinator', icon: Shield },
-    { id: 2, title: 'Logistics Manager', icon: Truck },
   ];
 
   const getRoleDescription = (roleId) => {
     switch (Number(roleId)) {
       case 3:
         return 'Receive SAR alerts, check into field shelters, and accept dispatch assignments.';
-      case 1:
-        return 'Access AI triage, command center overview, and humanitarian resource approval.';
-      case 2:
-        return 'Manage regional inventory depots, dispatch convoys, and track emergency stockpiles.';
       case 0:
       default:
         return 'Access high-ground shelters, request rations & medical aid, and track tickets.';
@@ -63,11 +59,7 @@ export const RegisterPage = () => {
   const redirectByRole = (role) => {
     const roleStr = (role || '').toString().toLowerCase();
     if (roleStr === 'volunteer' || roleStr === '3') {
-      navigate('/volunteers/assignments');
-    } else if (roleStr === 'coordinator' || roleStr === '1' || roleStr === 'admin' || roleStr === '4') {
-      navigate('/coordinator/dashboard');
-    } else if (roleStr === 'logisticsmanager' || roleStr === '2') {
-      navigate('/logistics/inventory');
+      navigate('/volunteer');
     } else {
       navigate('/citizen');
     }
@@ -80,13 +72,25 @@ export const RegisterPage = () => {
       showAlert('Please enter your full name', 'warning');
       return;
     }
-    if (!formData.email.trim()) {
-      showAlert('Please enter a valid email address', 'warning');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!formData.email.trim() || !emailRegex.test(formData.email.trim())) {
+      showAlert('Please enter a valid email address (e.g. name@domain.com)', 'warning');
       return;
     }
     if (formData.password.length < 6) {
       showAlert('Password must contain at least 6 characters', 'warning');
       return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      showAlert('Password and Confirm Password do not match', 'warning');
+      return;
+    }
+    if (formData.phoneNumber && formData.phoneNumber.trim().length > 0) {
+      const phoneDigits = formData.phoneNumber.replace(/[^0-9]/g, '');
+      if (phoneDigits.length < 7) {
+        showAlert('Please enter a valid contact phone number', 'warning');
+        return;
+      }
     }
     if (!agreeTerms) {
       showAlert('Please accept data protection & privacy protocols to register', 'warning');
@@ -99,13 +103,14 @@ export const RegisterPage = () => {
       fullName: formData.fullName.trim(),
       email: formData.email.trim(),
       password: formData.password,
+      confirmPassword: formData.confirmPassword,
       phoneNumber: formData.phoneNumber.trim() || null,
       role: parseInt(formData.role, 10)
     };
 
     try {
       const response = await authService.register(payload);
-      if (response?.succeeded) {
+      if (response?.succeeded && response?.data?.token) {
         login(response.data);
         showAlert('Registration successful! Welcome to the humanitarian platform.', 'success');
         redirectByRole(response.data.role);
@@ -113,25 +118,11 @@ export const RegisterPage = () => {
         showAlert(response?.errors?.[0] || 'Registration failed. Please verify your details.', 'error');
       }
     } catch (err) {
-      // Fallback demo mode if backend is offline or demo environment
-      const roleMap = {
-        0: 'Citizen',
-        1: 'Coordinator',
-        2: 'LogisticsManager',
-        3: 'Volunteer'
-      };
-      const roleName = roleMap[payload.role] || 'Citizen';
-      const demoUser = {
-        id: `usr-${Date.now().toString().slice(-4)}`,
-        fullName: payload.fullName,
-        role: roleName,
-        email: payload.email,
-        phoneNumber: payload.phoneNumber,
-        token: 'reliefcore-session-token'
-      };
-      login(demoUser);
-      showAlert(`Registration successful (Academic Demo Mode) as ${roleName}`, 'success');
-      redirectByRole(roleName);
+      const errorMessage =
+        err?.errors?.[0] ||
+        err?.message ||
+        'Registration failed. Please verify your details and try again.';
+      showAlert(errorMessage, 'error');
     } finally {
       setLoading(false);
     }
@@ -165,15 +156,7 @@ export const RegisterPage = () => {
           {/* Header */}
           <header className="flex items-center justify-between w-full">
             <Link to="/" className="flex items-center gap-3 no-underline group" title="Return to Homepage">
-              <img 
-                src={reliefcoreIcon} 
-                alt="RELIEFCORE Crisis Command" 
-                className="w-8 h-8 object-contain rounded-lg group-hover:scale-105 transition-transform" 
-              />
-              <span className="font-semibold text-xl tracking-tight text-white uppercase">RELIEFCORE</span>
-              <span className="liquid-glass rounded-full px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-white/60 ml-1">
-                Registration
-              </span>
+              <HumanAidLogo variant="full" size="sm" withContainer={true} />
             </Link>
 
             <Link
@@ -187,11 +170,11 @@ export const RegisterPage = () => {
 
           {/* Hero Center */}
           <main className="flex-1 flex flex-col items-center justify-center text-center py-10 lg:py-14 px-2">
-            <div className="w-20 h-20 mb-6 rounded-2xl liquid-glass flex items-center justify-center hover:scale-105 transition-transform">
+            <div className="w-20 h-20 mb-6 rounded-2xl liquid-glass flex items-center justify-center hover:scale-105 transition-transform overflow-hidden">
               <img 
-                src={reliefcoreIcon} 
-                alt="RELIEFCORE Emblem" 
-                className="w-13 h-13 object-contain" 
+                src={humanaidLogoIcon} 
+                alt="HumanAid Emblem" 
+                className="w-16 h-16 object-contain rounded-xl" 
               />
             </div>
 
@@ -287,6 +270,9 @@ export const RegisterPage = () => {
 
           {/* Form Content */}
           <div className="w-full max-w-lg mx-auto my-auto py-4">
+            <div className="mb-4 flex justify-center lg:justify-start">
+              <HumanAidLogo variant="full" size="md" withContainer={true} />
+            </div>
             <div className="mb-5 text-center lg:text-left">
               <h2 className="text-2xl sm:text-3xl font-[500] text-white tracking-[-0.03em]">
                 Create Account
@@ -328,7 +314,7 @@ export const RegisterPage = () => {
                     id="reg-email-input"
                     className="w-full bg-transparent border-none outline-none text-white placeholder-white/30 text-sm font-display focus:ring-0"
                     type="email"
-                    placeholder="responder@reliefcore.org"
+                    placeholder="responder@humanaid.org"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     required
@@ -337,7 +323,7 @@ export const RegisterPage = () => {
                 </div>
               </div>
 
-              {/* Password & Phone Row on larger screens */}
+              {/* Password & Confirm Password Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Password Field */}
                 <div className="flex flex-col gap-1">
@@ -367,23 +353,51 @@ export const RegisterPage = () => {
                   </div>
                 </div>
 
-                {/* Phone Number Field */}
+                {/* Confirm Password Field */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs uppercase tracking-wider text-white/60 font-medium" htmlFor="reg-phone-input">
-                    Phone number
+                  <label className="text-xs uppercase tracking-wider text-white/60 font-medium" htmlFor="reg-confirm-password-input">
+                    Confirm Password
                   </label>
                   <div className="liquid-glass rounded-2xl px-4 py-2.5 flex items-center gap-3 transition-colors focus-within:bg-white/[0.04]">
-                    <Phone className="text-white/40 shrink-0" size={17} />
+                    <Lock className="text-white/40 shrink-0" size={17} />
                     <input
-                      id="reg-phone-input"
+                      id="reg-confirm-password-input"
                       className="w-full bg-transparent border-none outline-none text-white placeholder-white/30 text-sm font-display focus:ring-0"
-                      type="tel"
-                      placeholder="+94 77 123 4567"
-                      value={formData.phoneNumber}
-                      onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                      autoComplete="tel"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Re-enter password"
+                      value={formData.confirmPassword}
+                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                      required
+                      autoComplete="new-password"
                     />
+                    <button
+                      type="button"
+                      className="text-white/40 hover:text-white transition-colors cursor-pointer shrink-0"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    >
+                      {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Phone Number Field */}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs uppercase tracking-wider text-white/60 font-medium" htmlFor="reg-phone-input">
+                  Phone number (optional)
+                </label>
+                <div className="liquid-glass rounded-2xl px-4 py-2.5 flex items-center gap-3 transition-colors focus-within:bg-white/[0.04]">
+                  <Phone className="text-white/40 shrink-0" size={17} />
+                  <input
+                    id="reg-phone-input"
+                    className="w-full bg-transparent border-none outline-none text-white placeholder-white/30 text-sm font-display focus:ring-0"
+                    type="tel"
+                    placeholder="+94 77 123 4567"
+                    value={formData.phoneNumber}
+                    onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                    autoComplete="tel"
+                  />
                 </div>
               </div>
 
@@ -405,8 +419,6 @@ export const RegisterPage = () => {
                 >
                   <option value={0}>Citizen / Displaced Person</option>
                   <option value={3}>Field Volunteer Responder</option>
-                  <option value={1}>Humanitarian Coordinator</option>
-                  <option value={2}>Logistics & Supply Manager</option>
                 </select>
 
                 {/* Interactive Liquid Glass Role Chips */}

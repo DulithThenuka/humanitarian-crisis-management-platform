@@ -15,7 +15,8 @@ import {
   MessageSquare,
   ChevronRight,
   ExternalLink,
-  Info
+  Info,
+  RefreshCw,
 } from 'lucide-react';
 
 export const OverviewView = ({
@@ -28,7 +29,8 @@ export const OverviewView = ({
   onNavigateTab,
   onViewAssignment,
   onUpdateAvailability,
-  onChangeAvailabilityStatus
+  onChangeAvailabilityStatus,
+  onRefreshData,
 }) => {
   return (
     <div>
@@ -49,13 +51,25 @@ export const OverviewView = ({
             Your availability is active for {user.serviceArea} and nearby service areas.
           </p>
         </div>
-        <button
-          className="vol-btn-outline"
-          onClick={onUpdateAvailability}
-        >
-          <Calendar size={14} />
-          <span>Update availability</span>
-        </button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {onRefreshData && (
+            <button
+              className="vol-btn-outline"
+              onClick={onRefreshData}
+              title="Sync with server"
+            >
+              <RefreshCw size={14} />
+              <span>Sync</span>
+            </button>
+          )}
+          <button
+            className="vol-btn-outline"
+            onClick={onUpdateAvailability}
+          >
+            <Calendar size={14} />
+            <span>Update availability</span>
+          </button>
+        </div>
       </div>
 
       {/* 3. Availability Status Ribbon */}
@@ -218,7 +232,7 @@ export const OverviewView = ({
                 <div className="vol-item-left">
                   <div className="vol-item-icon-box">
                     {notif.type === 'assignment' && <Bell size={17} style={{ color: '#ea580c' }} />}
-                    {notif.type === 'safety' && <ShieldCheck size={17} style={{ color: '#0284c7' }} />}
+                    {notif.type === 'safety' && <ShieldCheck size={17} style={{ color: '#3d6b4f' }} />}
                     {notif.type === 'approval' && <CheckCircle2 size={17} style={{ color: '#16a34a' }} />}
                   </div>
                   <div>

@@ -99,7 +99,7 @@ export const ScheduleAvailabilityView = ({
             </div>
           </div>
 
-          <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '12px' }}>
+          <div style={{ fontSize: '11px', color: '#657367', marginBottom: '12px' }}>
             Your assignments and availability
           </div>
 
@@ -154,7 +154,7 @@ export const ScheduleAvailabilityView = ({
                     type="checkbox"
                     checked={d.active}
                     onChange={() => handleDayToggle(index)}
-                    style={{ accentColor: '#183526', cursor: 'pointer' }}
+                    style={{ accentColor: '#14291e', cursor: 'pointer' }}
                   />
                   <span>{d.day}</span>
                 </label>
@@ -167,7 +167,7 @@ export const ScheduleAvailabilityView = ({
                     disabled={!d.active}
                     onChange={(e) => handleTimeChange(index, 'start', e.target.value)}
                   />
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>to</span>
+                  <span style={{ fontSize: '11px', color: '#657367' }}>to</span>
                   <input
                     type="text"
                     className="vol-time-input"
@@ -189,7 +189,7 @@ export const ScheduleAvailabilityView = ({
                   type="checkbox"
                   checked={cat.checked}
                   onChange={() => handleCategoryToggle(idx)}
-                  style={{ accentColor: '#183526', cursor: 'pointer' }}
+                  style={{ accentColor: '#14291e', cursor: 'pointer' }}
                 />
                 <span>{cat.name}</span>
               </label>

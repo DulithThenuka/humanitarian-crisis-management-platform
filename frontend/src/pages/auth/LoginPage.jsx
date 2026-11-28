@@ -1,57 +1,132 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { 
-  Mail, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  ArrowLeft, 
-  ChevronDown, 
-  ShieldAlert,
-  Globe
+import { useNavigate, useLocation, useNavigationType, Link, Navigate } from 'react-router-dom';
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  ChevronDown,
+  Globe,
+  ShieldCheck,
+  X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAlert } from '../../context/AlertContext';
 import { authService } from '../../services/authService';
-import reliefcoreIcon from '../../assets/reliefcore-icon.png';
+import { HumanAidLogo, humanaidLogoIcon } from '../../components/common/HumanAidLogo';
+import {
+  ROLE_CONFIG,
+  getCanonicalRole,
+  getRoleDisplayTitle,
+  resolveAuthorizedRoute,
+  isRouteAllowedForRole
+} from '../../routes/roleNavigation';
+import './LoginPage.css';
+
+const resolvePostLoginRoute = (role, redirectParam) => {
+  let targetPath = '';
+  if (typeof redirectParam === 'string') {
+    targetPath = redirectParam;
+  } else if (redirectParam && typeof redirectParam.pathname === 'string') {
+    targetPath = redirectParam.pathname;
+  }
+
+  if (targetPath && targetPath.startsWith('/') && !targetPath.startsWith('/login') && !targetPath.startsWith('/unauthorized')) {
+    // Only honor redirectParam if the user's authenticated role is genuinely authorized for it!
+    if (isRouteAllowedForRole(role, targetPath)) {
+      return targetPath;
+    }
+  }
+
+  return resolveAuthorizedRoute(role);
+};
 
 export const LoginPage = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selectedLang, setSelectedLang] = useState('English');
   const [showLangMenu, setShowLangMenu] = useState(false);
 
-  const { login } = useAuth();
+  const { user, login, isAuthenticated } = useAuth();
   const { showAlert } = useAlert();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get('redirect') || location.state?.from;
+
+  const selectedRoleRaw = location.state?.selectedRole || searchParams.get('role') || '';
+  const canonicalSelectedRole = getCanonicalRole(selectedRoleRaw);
+  const selectedRoleConfig = canonicalSelectedRole ? ROLE_CONFIG[canonicalSelectedRole] : null;
+  const roleTitle = location.state?.roleTitle || (selectedRoleConfig ? selectedRoleConfig.title : (selectedRoleRaw || null));
+
+  // If already authenticated:
+  if (isAuthenticated && user) {
+    // If arriving via browser history pop (Back / Forward traversal) or directly navigating to /login without choosing a role:
+    // Safely redirect to authorized dashboard using replace navigation so back history cannot trap user.
+    if (navigationType === 'POP' || !canonicalSelectedRole) {
+      const authorizedRoute = resolveAuthorizedRoute(user.role);
+      return <Navigate to={authorizedRoute} replace />;
+    }
+  }
+
+  const handleClearRole = () => {
+    navigate('/login', { replace: true, state: {} });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const response = await authService.login(formData);
-      if (response?.succeeded) {
-        login(response.data);
-        showAlert("Login successful", "success");
-        navigate('/coordinator');
+      const response = await authService.login({
+        email: formData.email.trim(),
+        password: formData.password
+      });
+      if (response?.succeeded && response?.data?.token) {
+        const actualRole = response.data.role;
+        const actualCanonical = getCanonicalRole(actualRole);
+
+        // ROLE VALIDATION: If a specific role was requested (e.g. Emergency Coordinator),
+        // validate that the authenticated account actually possesses the requested role (or Admin).
+        // If not, reject the login attempt and do not authorize session into an incorrect role.
+        if (canonicalSelectedRole && actualCanonical && canonicalSelectedRole !== actualCanonical) {
+          if (canonicalSelectedRole === 'Coordinator' && actualCanonical !== 'Coordinator' && actualCanonical !== 'Admin') {
+            const actualTitle = getRoleDisplayTitle(actualRole) || actualRole;
+            showAlert(`Access Denied: The account '${formData.email.trim()}' is registered as a ${actualTitle} and does not have Emergency Coordinator privileges.`, 'error');
+            setLoading(false);
+            return;
+          }
+        }
+
+        login(response.data, rememberMe);
+        const targetRoute = resolvePostLoginRoute(actualRole, redirectParam);
+
+        if (canonicalSelectedRole && actualCanonical && canonicalSelectedRole !== actualCanonical) {
+          const actualTitle = getRoleDisplayTitle(actualRole) || actualRole;
+          const expectedTitle = roleTitle || canonicalSelectedRole;
+          showAlert(
+            `Authenticated as ${actualTitle}. You have been redirected to your authorized workspace (${actualTitle}) instead of the requested ${expectedTitle}.`,
+            'info'
+          );
+        } else {
+          showAlert(response.message || 'Login successful', 'success');
+        }
+
+        navigate(targetRoute, { replace: true });
       } else {
-        showAlert(response?.errors?.[0] || "Invalid credentials", "error");
+        showAlert(response?.errors?.[0] || response?.message || 'Invalid credentials', 'error');
       }
     } catch (err) {
-      // Frontend-only / offline demo mode fallback
-      const demoUser = {
-        id: 'usr-001',
-        fullName: formData.email ? (formData.email.split('@')[0].charAt(0).toUpperCase() + formData.email.split('@')[0].slice(1)) : 'Amara Chen',
-        role: 'Coordinator',
-        email: formData.email || 'amara.chen@reliefcore.org',
-        token: 'reliefcore-session-token'
-      };
-      login(demoUser);
-      showAlert("Logged in successfully (Demo Mode)", "success");
-      navigate('/coordinator');
+      const errorMessage =
+        err?.errors?.[0] ||
+        err?.message ||
+        'Unable to sign in. Please verify your email and password.';
+      showAlert(errorMessage, 'error');
     } finally {
       setLoading(false);
     }
@@ -82,7 +157,7 @@ export const LoginPage = () => {
 
       {/* Main Two-Panel Split Layout */}
       <div className="relative z-10 w-full min-h-screen flex flex-col lg:flex-row p-4 lg:p-6 gap-6 items-stretch">
-        
+
         {/* =========================================================
            LEFT PANEL: Hero & Brand Overview (w-[50%] on lg)
            ========================================================= */}
@@ -90,15 +165,7 @@ export const LoginPage = () => {
           {/* Header */}
           <header className="flex items-center justify-between w-full">
             <Link to="/" className="flex items-center gap-3 no-underline group" title="Return to Homepage">
-              <img 
-                src={reliefcoreIcon} 
-                alt="RELIEFCORE Crisis Command" 
-                className="w-8 h-8 object-contain rounded-lg group-hover:scale-105 transition-transform" 
-              />
-              <span className="font-semibold text-xl tracking-tight text-white uppercase">RELIEFCORE</span>
-              <span className="liquid-glass rounded-full px-2.5 py-0.5 text-[10px] uppercase tracking-wider text-white/60 ml-1">
-                Operations
-              </span>
+              <HumanAidLogo variant="full" size="sm" withContainer={true} />
             </Link>
 
             <Link
@@ -112,11 +179,11 @@ export const LoginPage = () => {
 
           {/* Hero Center */}
           <main className="flex-1 flex flex-col items-center justify-center text-center py-10 lg:py-14 px-2">
-            <div className="w-20 h-20 mb-6 rounded-2xl liquid-glass flex items-center justify-center hover:scale-105 transition-transform">
-              <img 
-                src={reliefcoreIcon} 
-                alt="RELIEFCORE Emblem" 
-                className="w-13 h-13 object-contain"
+            <div className="w-20 h-20 mb-6 rounded-2xl liquid-glass flex items-center justify-center hover:scale-105 transition-transform overflow-hidden">
+              <img
+                src={humanaidLogoIcon}
+                alt="HumanAid Emblem"
+                className="w-16 h-16 object-contain rounded-xl"
               />
             </div>
 
@@ -154,7 +221,7 @@ export const LoginPage = () => {
             </blockquote>
             <div className="flex items-center gap-3 text-[11px] tracking-wider uppercase text-white/50 mt-3 w-full max-w-xs justify-center">
               <div className="flex-1 h-px bg-white/10" />
-              <span>RELIEF OPERATIONS COMMAND</span>
+              <span>HUMANAID RESPONSE COORDINATION</span>
               <div className="flex-1 h-px bg-white/10" />
             </div>
           </footer>
@@ -166,8 +233,8 @@ export const LoginPage = () => {
         <section className="w-full lg:w-[50%] liquid-glass-strong rounded-3xl p-6 lg:p-10 flex flex-col justify-between relative min-h-[calc(100vh-3rem)]">
           {/* Top Bar with Language Selector and Back Link */}
           <div className="flex items-center justify-between w-full pb-4">
-            <Link 
-              to="/" 
+            <Link
+              to="/"
               className="liquid-glass rounded-full px-4 py-2 text-xs text-white/70 flex items-center gap-2 hover:scale-105 active:scale-95 transition-transform no-underline"
               title="Return to Homepage"
             >
@@ -194,9 +261,8 @@ export const LoginPage = () => {
                     <button
                       key={lang}
                       type="button"
-                      className={`text-left px-4 py-1.5 text-xs transition-colors cursor-pointer ${
-                        selectedLang === lang ? 'text-white bg-white/15 font-medium' : 'text-white/70 hover:text-white hover:bg-white/10'
-                      }`}
+                      className={`text-left px-4 py-1.5 text-xs transition-colors cursor-pointer ${selectedLang === lang ? 'text-white bg-white/15 font-medium' : 'text-white/70 hover:text-white hover:bg-white/10'
+                        }`}
                       onClick={() => {
                         setSelectedLang(lang);
                         setShowLangMenu(false);
@@ -212,6 +278,9 @@ export const LoginPage = () => {
 
           {/* Form Content */}
           <div className="w-full max-w-md mx-auto my-auto py-6">
+            <div className="mb-5 flex justify-center lg:justify-start">
+              <HumanAidLogo variant="full" size="md" withContainer={true} />
+            </div>
             <div className="mb-6 text-center lg:text-left">
               <h2 className="text-2xl sm:text-3xl font-[500] text-white tracking-[-0.03em]">
                 Welcome back
@@ -219,6 +288,38 @@ export const LoginPage = () => {
               <p className="text-xs sm:text-sm text-white/60 mt-1 font-normal">
                 Secure access to humanitarian crisis operations
               </p>
+              {isAuthenticated && user && (
+                <div className="mt-3 flex items-center justify-between px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs">
+                  <span className="text-amber-200/90 truncate">
+                    Currently signed in as <strong>{getRoleDisplayTitle(user.role) || user.role}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate(resolveAuthorizedRoute(user.role), { replace: true })}
+                    className="text-amber-400 hover:text-amber-300 font-semibold underline ml-2 shrink-0"
+                  >
+                    Go to Dashboard
+                  </button>
+                </div>
+              )}
+              {roleTitle && (
+                <div className="mt-3.5 flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/[0.08] border border-white/15 text-xs shadow-inner">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+                    <span className="text-white/60 shrink-0">Selected Role:</span>
+                    <span className="text-white font-semibold truncate">{roleTitle}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearRole}
+                    className="text-white/50 hover:text-white transition-colors cursor-pointer text-[11px] font-medium ml-2 shrink-0 flex items-center gap-1 hover:underline"
+                    title="Clear selected role"
+                  >
+                    <X size={12} />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -233,7 +334,7 @@ export const LoginPage = () => {
                     id="email-input"
                     className="w-full bg-transparent border-none outline-none text-white placeholder-white/30 text-sm font-display focus:ring-0"
                     type="email"
-                    placeholder="coordinator@reliefcore.org"
+                    placeholder={selectedRoleConfig?.defaultEmail || "coordinator@humanaid.org"}
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     required
@@ -282,9 +383,9 @@ export const LoginPage = () => {
                   <span className="text-white/70 hover:text-white transition-colors">Remember me</span>
                 </label>
 
-                <a 
-                  href="#forgot-password" 
-                  onClick={handleForgotPassword} 
+                <a
+                  href="#forgot-password"
+                  onClick={handleForgotPassword}
                   className="text-white/70 hover:text-white transition-colors no-underline"
                 >
                   Forgot password?
